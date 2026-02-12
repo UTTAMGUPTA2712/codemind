@@ -1,5 +1,7 @@
+import { getDB } from '../../database/db';
+
 export interface VectorRecord {
-    id: string;
+    id?: number;
     path: string;
     chunk: string;
     embedding: number[];
@@ -43,6 +45,48 @@ export class VectorStore {
         }
 
         return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+    }
+
+    async save(projectId: number) {
+        try {
+            const db = await getDB();
+
+            // Save each record to DB
+            for (const record of this.records) {
+                await db.execute(
+                    `INSERT INTO embeddings (project_id, file_path, content, embedding) 
+                     VALUES ($1, $2, $3, $4)
+                     ON CONFLICT(project_id, file_path) DO UPDATE SET content = $3, embedding = $4`,
+                    [projectId, record.path, record.chunk, JSON.stringify(record.embedding)]
+                );
+            }
+            console.log('Index saved to DB for project', projectId);
+        } catch (error) {
+            console.error('Failed to save index to DB:', error);
+        }
+    }
+
+    async load(projectId: number): Promise<boolean> {
+        try {
+            const db = await getDB();
+            const results = await db.select<{ file_path: string, content: string, embedding: string }[]>(
+                'SELECT file_path, content, embedding FROM embeddings WHERE project_id = $1',
+                [projectId]
+            );
+
+            if (results.length > 0) {
+                this.records = results.map((r: { file_path: string, content: string, embedding: string }) => ({
+                    path: r.file_path,
+                    chunk: r.content,
+                    embedding: JSON.parse(r.embedding)
+                }));
+                console.log('Index loaded from DB for project', projectId);
+                return true;
+            }
+        } catch (error) {
+            console.error('Failed to load index from DB:', error);
+        }
+        return false;
     }
 }
 

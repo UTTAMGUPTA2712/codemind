@@ -27,8 +27,14 @@ export const FolderPicker: React.FC<FolderPickerProps> = ({ onFolderSelect, curr
                 </div>
                 {currentPath ? (
                     <div className="text-center w-full">
-                        <p className="text-sm font-semibold text-foreground truncate px-2">{currentPath.split('/').pop()}</p>
-                        <p className="text-xs text-muted-foreground truncate px-2 max-w-full opacity-70">{currentPath}</p>
+                        <p className="text-sm font-semibold text-foreground truncate px-2">{currentPath.split(/[/\\]/).pop()}</p>
+                        <p
+                            className="text-[10px] text-muted-foreground px-2 max-w-full opacity-70 overflow-hidden text-ellipsis whitespace-nowrap"
+                            style={{ direction: 'rtl', textAlign: 'left', unicodeBidi: 'plaintext' }}
+                            title={currentPath}
+                        >
+                            {currentPath}
+                        </p>
                     </div>
                 ) : (
                     <>

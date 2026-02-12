@@ -14,7 +14,18 @@ const IGNORED_DIRS = new Set([
     '.next',
     'target',
     'coverage',
-    'tmp'
+    'tmp',
+    'coverage'
+]);
+
+const IGNORED_FILES = new Set([
+    'package-lock.json',
+    'yarn.lock',
+    'pnpm-lock.yaml',
+    'bun.lockb',
+    'cargo.lock',
+    'gemfile.lock',
+    'composer.lock'
 ]);
 
 const ALLOWED_EXTENSIONS = new Set(['ts', 'tsx', 'js', 'jsx', 'py', 'md', 'rs', 'go', 'java', 'c', 'cpp', 'h', 'css', 'html', 'json', 'sql', 'yaml', 'yml']);
@@ -38,12 +49,20 @@ export class FileService {
                 for (const entry of entries) {
                     const fullPath = await join(currentPath, entry.name);
 
+                    if (entry.isSymlink) {
+                        continue;
+                    }
+
                     if (entry.isDirectory) {
-                        // Ignore directories starting with . (hidden) or in ignore list
-                        if (!IGNORED_DIRS.has(entry.name) && !entry.name.startsWith('.')) {
+                        // Ignore hidden directories and those in ignore list
+                        if (!entry.name.startsWith('.') && !IGNORED_DIRS.has(entry.name)) {
                             await scan(fullPath);
                         }
                     } else if (entry.isFile) {
+                        // Ignore hidden files and those in ignore list
+                        if (entry.name.startsWith('.') || IGNORED_FILES.has(entry.name)) {
+                            continue;
+                        }
                         const ext = entry.name.split('.').pop()?.toLowerCase();
                         if (ext && ALLOWED_EXTENSIONS.has(ext)) {
                             files.push(fullPath);

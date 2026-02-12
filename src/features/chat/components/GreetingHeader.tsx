@@ -5,9 +5,9 @@ interface GreetingHeaderProps {
     userName?: string;
 }
 
-export const GreetingHeader: React.FC<GreetingHeaderProps> = ({ userName = 'Uttam' }) => {
+export const GreetingHeader: React.FC<GreetingHeaderProps> = ({ userName }) => {
     return (
-        <div className="flex flex-col items-center justify-center space-y-6 pt-20 pb-10">
+        <div className="flex flex-col items-center justify-center">
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -18,7 +18,7 @@ export const GreetingHeader: React.FC<GreetingHeaderProps> = ({ userName = 'Utta
                     <span className="text-4xl">☀️</span> {/* Using an emoji/icon similar to the sun in the image */}
                 </div>
                 <h1 className="text-4xl font-serif text-foreground font-medium tracking-tight">
-                    Hey there, {userName}
+                    {userName ? `Hey there, ${userName}` : 'How can I help you?'}
                 </h1>
             </motion.div>
         </div>

@@ -13,7 +13,7 @@ export function useIndexer() {
     const [progress, setProgress] = useState(0); // 0 to 100
     const [statusMessage, setStatusMessage] = useState('');
 
-    const indexFiles = async (files: string[]) => {
+    const indexFiles = async (files: string[], projectId: number, rootPath?: string) => {
         if (!settings.embeddingModel) {
             setStatusMessage('Error: No embedding model configured.');
             return;
@@ -29,7 +29,10 @@ export function useIndexer() {
 
         for (const file of files) {
             try {
-                setStatusMessage(`Indexing ${file}...`);
+                processed++;
+                const displayPath = rootPath ? file.replace(rootPath, '').replace(/^[/\\]/, '') : (file.split(/[/\\]/).pop() || file);
+                setStatusMessage(`[${processed}/${totalFiles}] ${displayPath}`);
+
                 const content = await fileService.readFile(file);
 
                 // Simple chunking
@@ -40,7 +43,6 @@ export function useIndexer() {
                     // Generate embedding
                     const embedding = await ollamaService.generateEmbedding(chunk, settings.embeddingModel);
                     records.push({
-                        id: `${file}-${Date.now()}-${Math.random()}`,
                         path: file,
                         chunk,
                         embedding
@@ -52,10 +54,10 @@ export function useIndexer() {
                 console.error(`Error indexing file ${file}:`, error);
             }
 
-            processed++;
             setProgress(Math.round((processed / totalFiles) * 100));
         }
 
+        await vectorStore.save(projectId); // Save after indexing
         setIsIndexing(false);
         setStatusMessage('Indexing complete!');
     };

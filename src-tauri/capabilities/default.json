@@ -16,7 +16,6 @@
         "$HOME/**"
       ]
     },
-    "http:default",
     {
       "identifier": "http:default",
       "allow": [
@@ -24,6 +23,9 @@
           "url": "http://localhost:11434/*"
         }
       ]
-    }
+    },
+    "sql:allow-load",
+    "sql:allow-execute",
+    "sql:allow-select"
   ]
 }

@@ -1,69 +1,122 @@
 "use client";
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useFileScanner } from '../features/code-base/hooks/useFileScanner';
 import { useIndexer } from '../features/indexing/hooks/useIndexer';
 import { ChatInterface } from '../features/chat/components/ChatInterface';
 import { ModelManager } from '../features/indexing/components/ModelManager';
 import { Sidebar } from '../features/home/components/Sidebar';
 import { useChat } from '../features/chat/hooks/useChat';
+import { useRecentProjects, Project } from '../features/projects/hooks/useRecentProjects';
+import { vectorStore } from '../features/indexing/services/VectorStore';
 
 export default function Home() {
     const [isModelReady, setIsModelReady] = useState(false);
-    const { rootPath, files, isScanning, openFolder } = useFileScanner();
+    const [currentProject, setCurrentProject] = useState<Project | null>(null);
+    const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
+
+    const handleReady = useCallback(() => {
+        setIsModelReady(true);
+    }, []);
+
+    const { rootPath, files, isScanning, openFolder, scanPath } = useFileScanner();
     const { isIndexing, progress, statusMessage, indexFiles } = useIndexer();
-    const chat = useChat();
+    const {
+        messages,
+        isLoading,
+        sendMessage,
+        conversations,
+        activeConversationId: currentConvId
+    } = useChat(currentProject?.id, activeConversationId);
 
-    // Indexing logic might need to be moved or triggered differently?
-    // For now, let's keep it but maybe we need a place to show indexing status if it's not in the sidebar?
-    // The new Sidebar doesn't have an "Index" button.
-    // The original designs had an "Index Codebase" button in the sidebar.
-    // I should probably add that to the new Sidebar or ensure it's handled.
-    // In the Implementation Plan, I mentioned "Projects" section.
-    // Let's add the Indexing status/trigger to the Sidebar or a modal?
-    // For now, I'll pass the indexing props to Sidebar (I might need to update Sidebar to accept them if I want to show status there).
-    // Wait, Sidebar.tsx currently doesn't have indexing props.
-    // I should probably update Sidebar.tsx to include the indexing button/status in the "Project" section or similar.
+    const { recents, addProject } = useRecentProjects();
 
-    // Let's first overwrite page.tsx to get the layout right, then iterate on Sidebar to add indexing support if missing.
-    // Actually, I can add the indexing logic to the Sidebar in a later step or right now.
-    // I'll stick to the plan: Implement Global Layout. I'll add the index button to the Sidebar in a follow-up or generic way.
-    // For now, let's just use the Sidebar as is.
-    // I'll assume for this iteration that indexing is either auto or I'll add the button back to Sidebar in a bit.
+    // Sync state id if useChat creates a new one
+    useEffect(() => {
+        if (currentConvId && currentConvId !== activeConversationId) {
+            setActiveConversationId(currentConvId);
+        }
+    }, [currentConvId, activeConversationId]);
 
-    // Oh, looking at Sidebar.tsx I created, it has "Project" section but just FolderPicker.
-    // I should probably add the Index button there.
-    // But let's first get the layout rendering.
+    // Set current project when recents update or on initial load
+    useEffect(() => {
+        if (rootPath && recents.length > 0) {
+            const found = recents.find(p => p.path === rootPath);
+            if (found) setCurrentProject(found);
+        }
+    }, [rootPath, recents]);
+
+    const handleOpenFolder = async () => {
+        const path = await openFolder();
+        if (path) {
+            await addProject(path);
+        }
+    };
+
+    const handleRecentClick = async (path: string) => {
+        await scanPath(path);
+        await addProject(path);
+        setActiveConversationId(null); // Reset to new chat or latest when project changes
+    };
+
+    const handleConversationClick = (id: number) => {
+        setActiveConversationId(id);
+    };
+
+    const startNewChat = () => {
+        setActiveConversationId(null);
+    };
+
+    // Trigger load when currentProject changes
+    useEffect(() => {
+        if (currentProject?.id) {
+            vectorStore.load(currentProject.id);
+        }
+    }, [currentProject]);
 
     const handleIndex = async () => {
-        if (files.length > 0) {
-            await indexFiles(files);
+        if (files.length > 0 && currentProject?.id) {
+            await indexFiles(files, currentProject.id, rootPath || undefined);
         }
     };
 
     if (!isModelReady) {
-        return <ModelManager onReady={() => setIsModelReady(true)} />;
+        return <ModelManager onReady={handleReady} />;
     }
 
     return (
         <main className="flex h-screen bg-[var(--background)] text-[var(--foreground)] overflow-hidden font-sans">
             <Sidebar
-                onNewChat={chat.clearMessages}
-                onFolderSelect={openFolder}
+                onNewChat={startNewChat}
+                onFolderSelect={handleOpenFolder}
                 currentPath={rootPath}
+                currentProject={currentProject}
                 isScanning={isScanning}
                 onIndex={handleIndex}
                 isIndexing={isIndexing}
                 progress={progress}
                 statusMessage={statusMessage}
                 filesCount={files.length}
+                recents={recents}
+                onRecentClick={handleRecentClick}
+                conversations={conversations}
+                activeConversationId={activeConversationId}
+                onConversationClick={handleConversationClick}
             />
 
             {/* Main Content */}
             <section className="flex-1 flex flex-col h-full relative bg-[var(--background)]">
+                {currentProject && (
+                    <div className="absolute top-4 left-4 z-10">
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--sidebar-accent)]/50 backdrop-blur-sm rounded-full border border-[var(--sidebar-border)] shadow-sm">
+                            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Context: {currentProject.name}</span>
+                        </div>
+                    </div>
+                )}
                 <ChatInterface
-                    messages={chat.messages}
-                    isLoading={chat.isLoading}
-                    sendMessage={chat.sendMessage}
+                    messages={messages}
+                    isLoading={isLoading}
+                    sendMessage={sendMessage}
                 />
             </section>
         </main>

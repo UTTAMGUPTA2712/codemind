@@ -1,44 +1,53 @@
 
 import React from 'react';
-import { Plus, LayoutGrid, Database, Loader2 } from 'lucide-react'; // Updated icons
+import { Plus, LayoutGrid, Database, Loader2, MessageSquare } from 'lucide-react'; // Updated icons
 import { clsx } from 'clsx';
 import { SettingsModal } from '../../settings/components/SettingsModal';
 import { FolderPicker } from '../../code-base/components/FolderPicker';
 import { motion } from 'framer-motion';
+import { Conversation } from '../../chat/hooks/useChat';
+import { Project } from '../../projects/hooks/useRecentProjects';
 
 interface SidebarProps {
     onNewChat: () => void;
     onFolderSelect: () => void;
     currentPath: string | null;
+    currentProject: Project | null;
     isScanning: boolean;
     onIndex?: () => void;
     isIndexing?: boolean;
     progress?: number;
     statusMessage?: string;
     filesCount?: number;
+    recents: { name: string; path: string }[];
+    onRecentClick: (path: string) => void;
+    conversations: Conversation[];
+    activeConversationId: number | null;
+    onConversationClick: (id: number) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
     onNewChat,
     onFolderSelect,
     currentPath,
+    currentProject,
     isScanning,
     onIndex,
     isIndexing,
     progress,
     statusMessage,
-    filesCount
+    filesCount,
+    recents,
+    onRecentClick,
+    conversations,
+    activeConversationId,
+    onConversationClick
 }) => {
     return (
         <aside className="w-[260px] h-full flex flex-col bg-[var(--sidebar-background)] text-[var(--sidebar-foreground)] border-r border-[var(--sidebar-border)]">
             {/* Header / Logo Area */}
             <div className="p-3">
                 <div className="flex items-center justify-between px-2 py-2 mb-2">
-                    {/* Placeholder for user/team selector if needed, for now just a spacer or logo could go here if requested, 
-                        but Claude usually has a user profile top left or just the New Chat button prominent. 
-                        Image 2 shows "Claude" top left but it looks like a sidebar header. 
-                        Let's stick to the New Chat button prominence.
-                     */}
                     <div className="font-serif text-lg font-medium opacity-80 px-1">CodeMind</div>
                     <button className="p-1.5 hover:bg-[var(--sidebar-accent)] rounded-lg transition-colors">
                         <LayoutGrid size={20} className="opacity-60" />
@@ -59,18 +68,61 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {/* Scrollable Content */}
             <div className="flex-1 overflow-y-auto custom-scrollbar px-3 py-2 space-y-6">
 
-                {/* Recent Chats Section (Mocked for now as we don't have history persistence yet) */}
+                {/* Conversations Section (Scoped to Current Project) */}
+                {currentProject && (
+                    <div className="space-y-1">
+                        <h3 className="text-xs font-semibold text-muted-foreground px-2 mb-2 flex items-center gap-2">
+                            <MessageSquare size={12} />
+                            <span>Chats</span>
+                        </h3>
+                        {conversations.length === 0 ? (
+                            <div className="px-2 py-1.5 text-xs text-muted-foreground italic opacity-60">No chats yet</div>
+                        ) : (
+                            <div className="space-y-0.5">
+                                {conversations.map((conv) => (
+                                    <button
+                                        key={conv.id}
+                                        onClick={() => onConversationClick(conv.id)}
+                                        className={clsx(
+                                            "w-full text-left px-2 py-1.5 text-sm rounded-md transition-colors truncate group flex items-center gap-2",
+                                            activeConversationId === conv.id
+                                                ? "bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] font-medium"
+                                                : "text-[var(--sidebar-foreground)]/70 hover:bg-[var(--sidebar-accent)]/50"
+                                        )}
+                                    >
+                                        <MessageSquare size={14} className={clsx("shrink-0", activeConversationId === conv.id ? "opacity-100" : "opacity-40")} />
+                                        <span className="truncate">{conv.title}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Recent Projects Section */}
                 <div className="space-y-1">
-                    <h3 className="text-xs font-semibold text-muted-foreground px-2 mb-2">Recents</h3>
-                    {/* Mock items based on Image 2 style */}
-                    {['Database schema migration', 'Rotating gears with static text', 'Next.js image display'].map((item, i) => (
-                        <button key={i} className="w-full text-left px-2 py-1.5 text-sm text-[var(--sidebar-foreground)]/80 hover:bg-[var(--sidebar-accent)]/50 rounded-md transition-colors truncate">
-                            {item}
-                        </button>
-                    ))}
-                    <button className="w-full text-left px-2 py-1.5 text-sm text-[var(--sidebar-foreground)]/80 hover:bg-[var(--sidebar-accent)]/50 rounded-md transition-colors truncate">
-                        View all
-                    </button>
+                    <h3 className="text-xs font-semibold text-muted-foreground px-2 mb-2">Projects</h3>
+                    {recents.length === 0 ? (
+                        <div className="px-2 py-1.5 text-xs text-muted-foreground italic">No recent projects</div>
+                    ) : (
+                        <div className="space-y-0.5">
+                            {recents.map((project) => (
+                                <button
+                                    key={project.path}
+                                    onClick={() => onRecentClick(project.path)}
+                                    className={clsx(
+                                        "w-full text-left px-2 py-1.5 text-sm rounded-md transition-colors truncate",
+                                        currentPath === project.path
+                                            ? "bg-blue-500/10 text-blue-500 font-medium"
+                                            : "text-[var(--sidebar-foreground)]/80 hover:bg-[var(--sidebar-accent)]/50"
+                                    )}
+                                    title={project.path}
+                                >
+                                    {project.name}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                 </div>
 
                 {/* Project Section */}
@@ -113,12 +165,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             {/* Progress Bar & Status */}
                             {statusMessage && (
                                 <div className="space-y-1.5 bg-[var(--sidebar-accent)]/30 p-2 rounded-lg border border-[var(--sidebar-border)]/50">
-                                    <div className="flex justify-between text-[10px] font-medium text-muted-foreground">
-                                        <span className="truncate max-w-[120px]">{statusMessage}</span>
-                                        <span>{progress}%</span>
+                                    <div className="flex flex-col gap-1 text-[10px] font-medium text-muted-foreground">
+                                        <div className="flex justify-between items-center">
+                                            <span className="opacity-70">Progress</span>
+                                            <span>{progress}%</span>
+                                        </div>
+                                        <div className="line-clamp-2 text-[9px] opacity-90 break-all leading-tight" title={statusMessage}>
+                                            {statusMessage}
+                                        </div>
                                     </div>
                                     {isIndexing && (
-                                        <div className="w-full bg-[var(--sidebar-accent)] h-1 rounded-full overflow-hidden">
+                                        <div className="w-full bg-[var(--sidebar-accent)] h-1 rounded-full overflow-hidden mt-1">
                                             <motion.div
                                                 className="bg-blue-500 h-full"
                                                 initial={{ width: 0 }}
