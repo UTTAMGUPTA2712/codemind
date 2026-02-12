@@ -1,7 +1,54 @@
-# Tauri + React + Typescript
+# CodeMind (MVP)
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+CodeMind is a local, offline semantic Q&A tool for your codebase. It uses Tauri, Next.js, and Ollama to index your files and answer questions about them.
 
-## Recommended IDE Setup
+## Prerequisites
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+1.  **Node.js** (v18+)
+2.  **Rust** (latest stable)
+3.  **Ollama** running locally on port 11434.
+    *   Install Ollama from [ollama.com](https://ollama.com).
+    *   Pull the required models:
+        ```bash
+        ollama pull nomic-embed-text
+        ollama pull qwen2.5-coder:14b
+        ```
+
+## Installation
+
+1.  Clone the repo.
+2.  Install dependencies:
+    ```bash
+    npm install
+    cd src-tauri && cargo build
+    ```
+
+## Development
+
+Run the app in development mode:
+
+```bash
+npm run tauri dev
+```
+
+## Build
+
+Build the desktop application:
+
+```bash
+npm run tauri build
+```
+
+## Features (MVP)
+
+*   **Open Folder**: Select any local directory to analyze.
+*   **Index Codebase**: Scans supported files (`.ts`, `.tsx`, `.js`, `.py`, `.rs`, etc.), chunks them, and creates embeddings locally.
+*   **Chat**: Ask questions about your code. The app retrieves relevant chunks and uses the local LLM to answer.
+*   **Offline**: No internet required after model installation.
+
+## Post-MVP Ideas
+
+1.  **Git History Indexing**: Analyze commit messages and diffs to answer questions about *why* code changed.
+2.  **Tree-Sitter Chunking**: Use AST-based chunking instead of simple text splitting for better context preservation.
+3.  **Multi-Repo Support**: distinct tabs or workspaces for different projects.
+4.  **Auto-Update**: ongoing background re-indexing when files change.
