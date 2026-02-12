@@ -1,10 +1,10 @@
 
 import React from 'react';
-import { Plus, LayoutGrid, Database, Loader2, MessageSquare } from 'lucide-react'; // Updated icons
+import { Plus, LayoutGrid, Database, Loader2, MessageSquare, ChevronDown, ChevronRight, Folder } from 'lucide-react'; // Updated icons
 import { clsx } from 'clsx';
 import { SettingsModal } from '../../settings/components/SettingsModal';
 import { FolderPicker } from '../../code-base/components/FolderPicker';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Conversation } from '../../chat/hooks/useChat';
 import { Project } from '../../projects/hooks/useRecentProjects';
 
@@ -43,6 +43,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     activeConversationId,
     onConversationClick
 }) => {
+    const [isProjectsExpanded, setIsProjectsExpanded] = React.useState(true);
+    const [isChatsExpanded, setIsChatsExpanded] = React.useState(true);
+
     return (
         <aside className="w-[260px] h-full flex flex-col bg-[var(--sidebar-background)] text-[var(--sidebar-foreground)] border-r border-[var(--sidebar-border)]">
             {/* Header / Logo Area */}
@@ -68,67 +71,104 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {/* Scrollable Content */}
             <div className="flex-1 overflow-y-auto custom-scrollbar px-3 py-2 space-y-6">
 
-                {/* Conversations Section (Scoped to Current Project) */}
-                {currentProject && (
-                    <div className="space-y-1">
-                        <h3 className="text-xs font-semibold text-muted-foreground px-2 mb-2 flex items-center gap-2">
-                            <MessageSquare size={12} />
-                            <span>Chats</span>
-                        </h3>
-                        {conversations.length === 0 ? (
-                            <div className="px-2 py-1.5 text-xs text-muted-foreground italic opacity-60">No chats yet</div>
-                        ) : (
-                            <div className="space-y-0.5">
-                                {conversations.map((conv) => (
-                                    <button
-                                        key={conv.id}
-                                        onClick={() => onConversationClick(conv.id)}
-                                        className={clsx(
-                                            "w-full text-left px-2 py-1.5 text-sm rounded-md transition-colors truncate group flex items-center gap-2",
-                                            activeConversationId === conv.id
-                                                ? "bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] font-medium"
-                                                : "text-[var(--sidebar-foreground)]/70 hover:bg-[var(--sidebar-accent)]/50"
-                                        )}
-                                    >
-                                        <MessageSquare size={14} className={clsx("shrink-0", activeConversationId === conv.id ? "opacity-100" : "opacity-40")} />
-                                        <span className="truncate">{conv.title}</span>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                {/* Recent Projects Section */}
+                {/* Projects Section */}
                 <div className="space-y-1">
-                    <h3 className="text-xs font-semibold text-muted-foreground px-2 mb-2">Projects</h3>
-                    {recents.length === 0 ? (
-                        <div className="px-2 py-1.5 text-xs text-muted-foreground italic">No recent projects</div>
-                    ) : (
-                        <div className="space-y-0.5">
-                            {recents.map((project) => (
-                                <button
-                                    key={project.path}
-                                    onClick={() => onRecentClick(project.path)}
-                                    className={clsx(
-                                        "w-full text-left px-2 py-1.5 text-sm rounded-md transition-colors truncate",
-                                        currentPath === project.path
-                                            ? "bg-blue-500/10 text-blue-500 font-medium"
-                                            : "text-[var(--sidebar-foreground)]/80 hover:bg-[var(--sidebar-accent)]/50"
-                                    )}
-                                    title={project.path}
-                                >
-                                    {project.name}
-                                </button>
-                            ))}
+                    <button
+                        onClick={() => setIsProjectsExpanded(!isProjectsExpanded)}
+                        className="w-full flex items-center justify-between px-2 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-[var(--sidebar-accent)]/30 rounded-md transition-colors group"
+                    >
+                        <div className="flex items-center gap-2">
+                            <Folder size={12} className="opacity-70" />
+                            <span>Projects</span>
                         </div>
-                    )}
+                        {isProjectsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                        {isProjectsExpanded && (
+                            <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                className="overflow-hidden"
+                            >
+                                <div className="space-y-0.5 pt-1">
+                                    {recents.length === 0 ? (
+                                        <div className="px-2 py-1.5 text-xs text-muted-foreground italic opacity-60">No recent projects</div>
+                                    ) : (
+                                        recents.map((project) => (
+                                            <button
+                                                key={project.path}
+                                                onClick={() => onRecentClick(project.path)}
+                                                className={clsx(
+                                                    "w-full text-left px-2 py-1.5 text-sm rounded-md transition-colors truncate",
+                                                    currentPath === project.path
+                                                        ? "bg-blue-500/10 text-blue-500 font-medium"
+                                                        : "text-[var(--sidebar-foreground)]/80 hover:bg-[var(--sidebar-accent)]/50"
+                                                )}
+                                                title={project.path}
+                                            >
+                                                {project.name}
+                                            </button>
+                                        ))
+                                    )}
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
                 </div>
 
-                {/* Project Section */}
+                {/* Conversations Section (Scoped to Current Project or General) */}
+                <div className="space-y-1">
+                    <button
+                        onClick={() => setIsChatsExpanded(!isChatsExpanded)}
+                        className="w-full flex items-center justify-between px-2 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-[var(--sidebar-accent)]/30 rounded-md transition-colors group"
+                    >
+                        <div className="flex items-center gap-2">
+                            <MessageSquare size={12} />
+                            <span>{currentProject ? 'Chats' : 'General Chats'}</span>
+                        </div>
+                        {isChatsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                        {isChatsExpanded && (
+                            <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                className="overflow-hidden"
+                            >
+                                <div className="space-y-0.5 pt-1">
+                                    {conversations.length === 0 ? (
+                                        <div className="px-2 py-1.5 text-xs text-muted-foreground italic opacity-60">No chats yet</div>
+                                    ) : (
+                                        conversations.map((conv) => (
+                                            <button
+                                                key={conv.id}
+                                                onClick={() => onConversationClick(conv.id)}
+                                                className={clsx(
+                                                    "w-full text-left px-2 py-1.5 text-sm rounded-md transition-colors truncate group flex items-center gap-2",
+                                                    activeConversationId === conv.id
+                                                        ? "bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] font-medium"
+                                                        : "text-[var(--sidebar-foreground)]/70 hover:bg-[var(--sidebar-accent)]/50"
+                                                )}
+                                            >
+                                                <MessageSquare size={14} className={clsx("shrink-0", activeConversationId === conv.id ? "opacity-100" : "opacity-40")} />
+                                                <span className="truncate">{conv.title}</span>
+                                            </button>
+                                        ))
+                                    )}
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </div>
+
+                {/* Project Management Section */}
                 <div className="space-y-2">
                     <h3 className="text-xs font-semibold text-muted-foreground px-2 mb-2 flex items-center justify-between">
-                        <span>Project</span>
+                        <span>Project Status</span>
                         {filesCount !== undefined && filesCount > 0 && (
                             <span className="bg-[var(--sidebar-accent)] text-[var(--sidebar-foreground)] px-1.5 py-0.5 rounded text-[10px]">{filesCount} files</span>
                         )}

@@ -69,6 +69,9 @@ export class VectorStore {
     async load(projectId: number): Promise<boolean> {
         try {
             const db = await getDB();
+            // Always clear current records before loading new ones
+            this.clear();
+
             const results = await db.select<{ file_path: string, content: string, embedding: string }[]>(
                 'SELECT file_path, content, embedding FROM embeddings WHERE project_id = $1',
                 [projectId]
@@ -82,9 +85,13 @@ export class VectorStore {
                 }));
                 console.log('Index loaded from DB for project', projectId);
                 return true;
+            } else {
+                console.log('No index found in DB for project', projectId);
+                return false;
             }
         } catch (error) {
             console.error('Failed to load index from DB:', error);
+            this.clear(); // Ensure clear on error too
         }
         return false;
     }

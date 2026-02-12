@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback } from 'react';
+import { clsx } from 'clsx';
 import { useFileScanner } from '../features/code-base/hooks/useFileScanner';
 import { useIndexer } from '../features/indexing/hooks/useIndexer';
 import { ChatInterface } from '../features/chat/components/ChatInterface';
@@ -24,18 +25,12 @@ export default function Home() {
         messages,
         isLoading,
         sendMessage,
-        conversations,
-        activeConversationId: currentConvId
-    } = useChat(currentProject?.id, activeConversationId);
+        conversations
+    } = useChat(currentProject?.id, activeConversationId, (id) => {
+        setActiveConversationId(id);
+    });
 
     const { recents, addProject } = useRecentProjects();
-
-    // Sync state id if useChat creates a new one
-    useEffect(() => {
-        if (currentConvId && currentConvId !== activeConversationId) {
-            setActiveConversationId(currentConvId);
-        }
-    }, [currentConvId, activeConversationId]);
 
     // Set current project when recents update or on initial load
     useEffect(() => {
@@ -55,7 +50,7 @@ export default function Home() {
     const handleRecentClick = async (path: string) => {
         await scanPath(path);
         await addProject(path);
-        setActiveConversationId(null); // Reset to new chat or latest when project changes
+        setActiveConversationId(null); // Reset to new chat when project changes
     };
 
     const handleConversationClick = (id: number) => {
@@ -70,6 +65,8 @@ export default function Home() {
     useEffect(() => {
         if (currentProject?.id) {
             vectorStore.load(currentProject.id);
+        } else {
+            vectorStore.clear();
         }
     }, [currentProject]);
 
@@ -105,14 +102,17 @@ export default function Home() {
 
             {/* Main Content */}
             <section className="flex-1 flex flex-col h-full relative bg-[var(--background)]">
-                {currentProject && (
-                    <div className="absolute top-4 left-4 z-10">
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--sidebar-accent)]/50 backdrop-blur-sm rounded-full border border-[var(--sidebar-border)] shadow-sm">
-                            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
-                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Context: {currentProject.name}</span>
-                        </div>
+                <div className="absolute top-4 left-4 z-10">
+                    <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--sidebar-accent)]/50 backdrop-blur-sm rounded-full border border-[var(--sidebar-border)] shadow-sm">
+                        <div className={clsx(
+                            "w-2 h-2 rounded-full animate-pulse",
+                            currentProject ? "bg-green-500" : "bg-blue-500"
+                        )} />
+                        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+                            {currentProject ? `Context: ${currentProject.name}` : "Context: Global Knowledge"}
+                        </span>
                     </div>
-                )}
+                </div>
                 <ChatInterface
                     messages={messages}
                     isLoading={isLoading}

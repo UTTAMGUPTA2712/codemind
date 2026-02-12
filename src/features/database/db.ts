@@ -61,8 +61,6 @@ const applyMigrations = async (db: Database) => {
     `);
 
     // Embeddings Table
-    // We store the vector as a JSON string for simplicity in SQLite for now. 
-    // Extensions like sqlite-vec exist but might be complex to bundle immediately.
     await db.execute(`
         CREATE TABLE IF NOT EXISTS embeddings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -74,5 +72,10 @@ const applyMigrations = async (db: Database) => {
             FOREIGN KEY(project_id) REFERENCES projects(id) ON DELETE CASCADE,
             UNIQUE(project_id, file_path)
         );
+    `);
+
+    // Seed General Project
+    await db.execute(`
+        INSERT OR IGNORE INTO projects (path, name) VALUES ('__general__', 'General Chat');
     `);
 };

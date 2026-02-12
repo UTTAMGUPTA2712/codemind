@@ -19,33 +19,38 @@ export interface Conversation {
     created_at: string;
 }
 
-export function useChat(projectId?: number, conversationId?: number | null) {
+export function useChat(projectId?: number, conversationId?: number | null, onConversationCreated?: (id: number) => void) {
     const { settings } = useSettings();
     const [messages, setMessages] = useState<Message[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [conversations, setConversations] = useState<Conversation[]>([]);
-    const [activeConversationId, setActiveConversationId] = useState<number | null>(conversationId || null);
+
+    const getGeneralProjectId = async () => {
+        const db = await getDB();
+        const results = await db.select<{ id: number }[]>('SELECT id FROM projects WHERE path = "__general__"');
+        return results[0]?.id;
+    };
 
     // Load conversation list when project changes
     useEffect(() => {
-        if (projectId) {
-            loadConversations(projectId);
-        } else {
-            setConversations([]);
-        }
+        const load = async () => {
+            const pId = projectId || await getGeneralProjectId();
+            if (pId) {
+                console.log(`[useChat] Loading conversations for project ${pId} ${!projectId ? '(General)' : ''}`);
+                loadConversations(pId);
+            }
+        };
+        load();
     }, [projectId]);
 
-    // Load messages when conversationId changes
+    // Load messages when conversationId or projectId changes
     useEffect(() => {
         if (conversationId) {
-            setActiveConversationId(conversationId);
+            console.log(`[useChat] Loading messages for conversation ${conversationId}`);
             loadConversationMessages(conversationId);
-        } else if (projectId && !conversationId) {
-            // If we have a project but no specific conversationId, 
-            // we might want to default to the latest or stay in "New Chat" state
-            // For now, let's just clear messages if no ID is provided (New Chat state)
+        } else {
+            console.log('[useChat] No conversation selected, clearing messages');
             setMessages([]);
-            setActiveConversationId(null);
         }
     }, [conversationId, projectId]);
 
@@ -56,6 +61,7 @@ export function useChat(projectId?: number, conversationId?: number | null) {
                 'SELECT * FROM conversations WHERE project_id = $1 ORDER BY created_at DESC',
                 [pId]
             );
+            console.log(`[useChat] Found ${results.length} conversations for project ${pId}`);
             setConversations(results);
         } catch (error) {
             console.error('Failed to load conversations:', error);
@@ -83,7 +89,8 @@ export function useChat(projectId?: number, conversationId?: number | null) {
                 'UPDATE conversations SET title = $1 WHERE id = $2',
                 [title, convId]
             );
-            if (projectId) loadConversations(projectId);
+            const pId = projectId || await getGeneralProjectId();
+            if (pId) loadConversations(pId);
         } catch (error) {
             console.error('Failed to update conversation title:', error);
         }
@@ -95,24 +102,31 @@ export function useChat(projectId?: number, conversationId?: number | null) {
             return;
         }
 
-        if (!projectId) {
-            setMessages(prev => [...prev, { role: 'user', content: text }, { role: 'assistant', content: 'Please open a project first.' }]);
+        const effectiveProjectId = projectId || await getGeneralProjectId();
+        if (!effectiveProjectId) {
+            setMessages(prev => [...prev, { role: 'user', content: text }, { role: 'assistant', content: 'Database error: Could not find general project.' }]);
             return;
         }
 
-        let convId = activeConversationId;
+        let convId = conversationId;
         const db = await getDB();
 
         // If no active conversation, create a new one
         if (!convId) {
-            const result = await db.execute(
-                'INSERT INTO conversations (project_id, title) VALUES ($1, $2)',
-                [projectId, 'New Conversation']
-            );
-            convId = result.lastInsertId as number;
-            setActiveConversationId(convId);
-            // Updating title with the first message
-            await updateConversationTitle(convId, text);
+            try {
+                const result = await db.execute(
+                    'INSERT INTO conversations (project_id, title) VALUES ($1, $2)',
+                    [effectiveProjectId, 'New Conversation']
+                );
+                convId = result.lastInsertId as number;
+                console.log(`[useChat] Created new conversation ${convId} for project ${effectiveProjectId}`);
+                if (onConversationCreated) onConversationCreated(convId);
+                // Updating title with the first message
+                await updateConversationTitle(convId, text);
+            } catch (error) {
+                console.error('Failed to create conversation:', error);
+                return;
+            }
         }
 
         // Add user message locally
@@ -127,20 +141,50 @@ export function useChat(projectId?: number, conversationId?: number | null) {
         );
 
         try {
-            const queryEmbedding = await ollamaService.generateEmbedding(text, settings.embeddingModel);
-            const context = await vectorStore.search(queryEmbedding, 5, 0.4);
-            const sources = Array.from(new Set(context.map(c => c.path)));
+            let context: any[] = [];
+            let sources: string[] = [];
 
-            const contextBlock = context.map(c => `File: ${c.path}\nContent:\n${c.chunk}`).join('\n---\n');
-            const systemPrompt = `You are an intelligent coding assistant. 
-You have been provided with code snippets from the codebase that MIGHT be relevant to the user's query.
-Your task is to:
-1. Analyze the provided context.
-2. Determine which parts of the context are actually relevant to the question.
-3. Answer the user's question using ONLY the relevant information.
-4. If the context does not contain the answer, say so.
+            const genId = await getGeneralProjectId();
 
-Context:
+            // Only search vector store if we have a real project (not general)
+            if (projectId && projectId !== genId) {
+                const queryEmbedding = await ollamaService.generateEmbedding(text, settings.embeddingModel);
+                context = await vectorStore.search(queryEmbedding, 5, 0.4);
+                sources = Array.from(new Set(context.map(c => c.path)));
+            }
+
+            const isGeneral = !projectId || projectId === genId;
+            const contextBlock = context.length > 0
+                ? "Context:\n" + context.map(c => `File: ${c.path}\nContent:\n${c.chunk}`).join('\n---\n')
+                : "No codebase context provided. Answer based on your general knowledge.";
+
+            const systemPrompt = `You are CodeMind, an intelligent AI, a world-class computer science engineer focused on clean, production-ready code.
+You MUST structure your responses using the following XML tags:
+
+<thinking>
+Visible only for your internal reasoning process. Analyze the query, identify constraints, and reflect on the best approach.
+</thinking>
+
+<plan>
+Outline the steps you will take to address the request.
+</plan>
+
+<explanation>
+A concise explanation of your findings or logic.
+</explanation>
+
+<response>
+Your final answer, code, or results.
+</response>
+
+${!isGeneral ? "You have been provided with code snippets from the codebase that MIGHT be relevant to the user's query." : "You are in general chat mode without specific codebase context."}
+
+Rules:
+1. ALWAYS use the tags in the order shown above.
+2. DO NOT include any text outside these tags.
+3. Be precise, structured, and helpful.
+4. If code is requested, put it inside markdown blocks within the <response> tag.
+
 ${contextBlock}
 `;
 
@@ -155,9 +199,11 @@ ${contextBlock}
                 assistantMessage += chunk;
                 setMessages(prev => {
                     const newMessages = [...prev];
-                    const lastMsg = newMessages[newMessages.length - 1];
-                    if (lastMsg.role === 'assistant') {
-                        lastMsg.content = assistantMessage;
+                    if (newMessages.length > 0) {
+                        const lastMsg = newMessages[newMessages.length - 1];
+                        if (lastMsg.role === 'assistant') {
+                            lastMsg.content = assistantMessage;
+                        }
                     }
                     return newMessages;
                 });
@@ -181,7 +227,6 @@ ${contextBlock}
         messages,
         isLoading,
         sendMessage,
-        conversations,
-        activeConversationId
+        conversations
     };
 }
