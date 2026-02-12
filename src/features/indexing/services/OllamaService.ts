@@ -43,6 +43,16 @@ export class OllamaService {
         }
     }
 
+    async listModels(): Promise<string[]> {
+        try {
+            const response = await ollama.list();
+            return response.models.map(m => m.name);
+        } catch (error) {
+            console.error('Error listing models:', error);
+            return [];
+        }
+    }
+
     async checkModelExists(model: string): Promise<boolean> {
         try {
             const response = await ollama.list();

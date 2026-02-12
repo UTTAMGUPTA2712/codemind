@@ -62,5 +62,9 @@ ${contextBlock}
         }
     };
 
-    return { messages, isLoading, sendMessage };
+    const clearMessages = () => {
+        setMessages([]);
+    };
+
+    return { messages, isLoading, sendMessage, clearMessages };
 }

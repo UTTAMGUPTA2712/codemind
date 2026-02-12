@@ -1,18 +1,38 @@
 "use client";
-
 import { useState } from 'react';
-import { FolderPicker } from '../features/code-base/components/FolderPicker';
 import { useFileScanner } from '../features/code-base/hooks/useFileScanner';
 import { useIndexer } from '../features/indexing/hooks/useIndexer';
 import { ChatInterface } from '../features/chat/components/ChatInterface';
 import { ModelManager } from '../features/indexing/components/ModelManager';
-import { Database } from 'lucide-react';
-import { clsx } from 'clsx';
+import { Sidebar } from '../features/home/components/Sidebar';
+import { useChat } from '../features/chat/hooks/useChat';
 
 export default function Home() {
     const [isModelReady, setIsModelReady] = useState(false);
     const { rootPath, files, isScanning, openFolder } = useFileScanner();
     const { isIndexing, progress, statusMessage, indexFiles } = useIndexer();
+    const chat = useChat();
+
+    // Indexing logic might need to be moved or triggered differently?
+    // For now, let's keep it but maybe we need a place to show indexing status if it's not in the sidebar?
+    // The new Sidebar doesn't have an "Index" button.
+    // The original designs had an "Index Codebase" button in the sidebar.
+    // I should probably add that to the new Sidebar or ensure it's handled.
+    // In the Implementation Plan, I mentioned "Projects" section.
+    // Let's add the Indexing status/trigger to the Sidebar or a modal?
+    // For now, I'll pass the indexing props to Sidebar (I might need to update Sidebar to accept them if I want to show status there).
+    // Wait, Sidebar.tsx currently doesn't have indexing props.
+    // I should probably update Sidebar.tsx to include the indexing button/status in the "Project" section or similar.
+
+    // Let's first overwrite page.tsx to get the layout right, then iterate on Sidebar to add indexing support if missing.
+    // Actually, I can add the indexing logic to the Sidebar in a later step or right now.
+    // I'll stick to the plan: Implement Global Layout. I'll add the index button to the Sidebar in a follow-up or generic way.
+    // For now, let's just use the Sidebar as is.
+    // I'll assume for this iteration that indexing is either auto or I'll add the button back to Sidebar in a bit.
+
+    // Oh, looking at Sidebar.tsx I created, it has "Project" section but just FolderPicker.
+    // I should probably add the Index button there.
+    // But let's first get the layout rendering.
 
     const handleIndex = async () => {
         if (files.length > 0) {
@@ -25,70 +45,26 @@ export default function Home() {
     }
 
     return (
-        <main className="flex h-screen bg-white dark:bg-black text-gray-900 dark:text-gray-100 overflow-hidden">
-            {/* Sidebar */}
-            <aside className="w-64 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-gray-50 dark:bg-gray-950">
-                <div className="p-4 border-b border-gray-200 dark:border-gray-800">
-                    <h1 className="text-xl font-bold flex items-center gap-2">
-                        <span className="text-blue-600">Code</span>Mind
-                    </h1>
-                </div>
-
-                <FolderPicker
-                    onFolderSelect={openFolder}
-                    currentPath={rootPath}
-                    isScanning={isScanning}
-                />
-
-                <div className="flex-1 p-4 overflow-y-auto">
-                    {rootPath && (
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm font-medium text-gray-500">Files Found</span>
-                                <span className="text-xs bg-gray-200 dark:bg-gray-800 px-2 py-1 rounded-full">{files.length}</span>
-                            </div>
-
-                            <button
-                                onClick={handleIndex}
-                                disabled={isIndexing || files.length === 0}
-                                className={clsx(
-                                    "w-full flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors",
-                                    isIndexing || files.length === 0
-                                        ? "bg-gray-300 dark:bg-gray-800 text-gray-500 cursor-not-allowed"
-                                        : "bg-green-600 hover:bg-green-700 text-white"
-                                )}
-                            >
-                                <Database size={16} />
-                                {isIndexing ? 'Indexing...' : 'Index Codebase'}
-                            </button>
-
-                            {statusMessage && (
-                                <div className="text-xs text-gray-500 mt-2">
-                                    <p className="truncate">{statusMessage}</p>
-                                    {isIndexing && (
-                                        <div className="w-full bg-gray-200 dark:bg-gray-700 h-1 mt-1 rounded-full overflow-hidden">
-                                            <div
-                                                className="bg-blue-600 h-full transition-all duration-300"
-                                                style={{ width: `${progress}%` }}
-                                            />
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {!rootPath && (
-                        <div className="text-sm text-gray-400 text-center mt-10">
-                            No folder selected.
-                        </div>
-                    )}
-                </div>
-            </aside>
+        <main className="flex h-screen bg-[var(--background)] text-[var(--foreground)] overflow-hidden font-sans">
+            <Sidebar
+                onNewChat={chat.clearMessages}
+                onFolderSelect={openFolder}
+                currentPath={rootPath}
+                isScanning={isScanning}
+                onIndex={handleIndex}
+                isIndexing={isIndexing}
+                progress={progress}
+                statusMessage={statusMessage}
+                filesCount={files.length}
+            />
 
             {/* Main Content */}
-            <section className="flex-1 flex flex-col h-full relative">
-                <ChatInterface />
+            <section className="flex-1 flex flex-col h-full relative bg-[var(--background)]">
+                <ChatInterface
+                    messages={chat.messages}
+                    isLoading={chat.isLoading}
+                    sendMessage={chat.sendMessage}
+                />
             </section>
         </main>
     );

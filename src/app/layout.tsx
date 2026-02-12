@@ -2,7 +2,7 @@ import "./globals.css";
 
 export const metadata = {
     title: "CodeMind",
-    description: "CodeMind Tauri App",
+    description: "CodeMind App",
 };
 
 export default function RootLayout({
