@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ollamaService } from '../services/OllamaService';
+import { useSettings } from '../../settings/hooks/useSettings';
+import { SetupFlow } from '../../onboarding/components/SetupFlow';
 import { Download, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 
 interface ModelStatus {
@@ -15,36 +17,43 @@ interface ModelManagerProps {
 }
 
 export const ModelManager: React.FC<ModelManagerProps> = ({ onReady }) => {
+    const { settings } = useSettings();
     const [models, setModels] = useState<ModelStatus[]>([]);
     const [checking, setChecking] = useState(true);
 
-    useEffect(() => {
-        // Initial check
-        const check = async () => {
-            setChecking(true);
-            try {
-                const embedModel = ollamaService.embeddingModel;
-                const chatModel = ollamaService.chatModel;
+    const checkModels = async () => {
+        // If settings are not configured, we can't check yet
+        if (!settings.chatModel || !settings.embeddingModel) {
+            setChecking(false);
+            return;
+        }
 
-                const embedExists = await ollamaService.checkModelExists(embedModel);
-                const chatExists = await ollamaService.checkModelExists(chatModel);
+        setChecking(true);
+        try {
+            const embedModel = settings.embeddingModel;
+            const chatModel = settings.chatModel;
 
-                setModels([
-                    { name: embedModel, exists: embedExists, isPulling: false, progress: 0, status: '' },
-                    { name: chatModel, exists: chatExists, isPulling: false, progress: 0, status: '' }
-                ]);
+            const embedExists = await ollamaService.checkModelExists(embedModel);
+            const chatExists = await ollamaService.checkModelExists(chatModel);
 
-                if (embedExists && chatExists) {
-                    onReady();
-                }
-            } catch (e) {
-                console.error("Failed to check models", e);
-            } finally {
-                setChecking(false);
+            setModels([
+                { name: embedModel, exists: embedExists, isPulling: false, progress: 0, status: '' },
+                { name: chatModel, exists: chatExists, isPulling: false, progress: 0, status: '' }
+            ]);
+
+            if (embedExists && chatExists) {
+                onReady();
             }
-        };
-        check();
-    }, [onReady]);
+        } catch (e) {
+            console.error("Failed to check models", e);
+        } finally {
+            setChecking(false);
+        }
+    };
+
+    useEffect(() => {
+        checkModels();
+    }, [settings.chatModel, settings.embeddingModel, onReady]);
 
     const handlePull = async (modelName: string) => {
         setModels(prev => prev.map(m => m.name === modelName ? { ...m, isPulling: true, status: 'Starting...' } : m));
@@ -67,6 +76,11 @@ export const ModelManager: React.FC<ModelManagerProps> = ({ onReady }) => {
             setModels(prev => prev.map(m => m.name === modelName ? { ...m, isPulling: false, status: 'Failed', exists: false } : m));
         }
     };
+
+    // If no models configured, show Setup Flow
+    if (!settings.chatModel || !settings.embeddingModel) {
+        return <SetupFlow onComplete={checkModels} />;
+    }
 
     if (checking) {
         return (

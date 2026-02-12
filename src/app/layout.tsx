@@ -1,4 +1,5 @@
 import "./globals.css";
+import { SettingsProvider } from "../features/settings/context/SettingsContext";
 
 export const metadata = {
     title: "CodeMind",
@@ -12,7 +13,11 @@ export default function RootLayout({
 }) {
     return (
         <html lang="en">
-            <body>{children}</body>
+            <body>
+                <SettingsProvider>
+                    {children}
+                </SettingsProvider>
+            </body>
         </html>
     );
 }

@@ -16,7 +16,7 @@ export class VectorStore {
         this.records = [];
     }
 
-    async search(queryEmbedding: number[], topK: number = 5): Promise<VectorRecord[]> {
+    async search(queryEmbedding: number[], topK: number = 5, minScore: number = 0.5): Promise<VectorRecord[]> {
         if (this.records.length === 0) return [];
 
         const similarities = this.records.map(record => ({
@@ -24,8 +24,9 @@ export class VectorStore {
             score: this.cosineSimilarity(queryEmbedding, record.embedding),
         }));
 
-        // Sort descending by score
+        // Sort descending by score and filter by threshold
         return similarities
+            .filter(record => record.score >= minScore)
             .sort((a, b) => b.score - a.score)
             .slice(0, topK);
     }

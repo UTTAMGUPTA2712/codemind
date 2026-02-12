@@ -1,7 +1,12 @@
 import ollama from 'ollama/browser';
 
-const EMBEDDING_MODEL = 'nomic-embed-text';
-const CHAT_MODEL = 'qwen2.5-coder:14b'; // Default, can be configurable
+// Ensure we point to the default localhost
+// In some environments, this might default differently
+// ollama.config({ host: 'http://127.0.0.1:11434' }); 
+// Note: ollama-js browser build usually defaults to current origin if not specified, 
+// or has specific logic. Let's force it if possible or leave as imported.
+// Actually, for browser usage, we often need to ensure CORS is allowed on the Ollama server.
+
 
 export interface OllamaResponse {
     message: {
@@ -11,10 +16,10 @@ export interface OllamaResponse {
 }
 
 export class OllamaService {
-    async generateEmbedding(prompt: string): Promise<number[]> {
+    async generateEmbedding(prompt: string, model: string): Promise<number[]> {
         try {
             const response = await ollama.embeddings({
-                model: EMBEDDING_MODEL,
+                model,
                 prompt,
             });
             return response.embedding;
@@ -24,10 +29,10 @@ export class OllamaService {
         }
     }
 
-    async chat(messages: { role: string; content: string }[], onChunk?: (chunk: string) => void): Promise<void> {
+    async chat(messages: { role: string; content: string }[], model: string, onChunk?: (chunk: string) => void): Promise<void> {
         try {
             const response = await ollama.chat({
-                model: CHAT_MODEL,
+                model,
                 messages,
                 stream: true,
             });
@@ -55,8 +60,11 @@ export class OllamaService {
 
     async checkModelExists(model: string): Promise<boolean> {
         try {
+            // If model is empty, it doesn't exist
+            if (!model) return false;
+
             const response = await ollama.list();
-            return response.models.some(m => m.name.startsWith(model));
+            return response.models.some(m => m.name === model || m.name.startsWith(model + ':'));
         } catch (error) {
             console.error('Error listing models:', error);
             return false;
@@ -83,14 +91,6 @@ export class OllamaService {
             console.error(`Error pulling model ${model}:`, error);
             throw error;
         }
-    }
-
-    get embeddingModel() {
-        return EMBEDDING_MODEL;
-    }
-
-    get chatModel() {
-        return CHAT_MODEL;
     }
 }
 

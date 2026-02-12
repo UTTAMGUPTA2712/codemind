@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import { Message } from '../hooks/useChat';
-import { User, Bot, FileText, Copy, Check } from 'lucide-react';
+import { User, Bot, FileText } from 'lucide-react';
 import { clsx } from 'clsx';
 import { motion } from 'framer-motion';
 
