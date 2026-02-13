@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ollamaService } from '../../indexing/services/OllamaService';
 import { vectorStore } from '../../indexing/services/VectorStore';
 import { useSettings } from '../../settings/hooks/useSettings';
@@ -24,12 +24,32 @@ export function useChat(projectId?: number, conversationId?: number | null, onCo
     const [messages, setMessages] = useState<Message[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [conversations, setConversations] = useState<Conversation[]>([]);
+    const [isGlobalSearch, setIsGlobalSearch] = useState(false);
+    const abortControllerRef = useRef<AbortController | null>(null);
+    const justCreatedConversationId = useRef<number | null>(null);
 
     const getGeneralProjectId = async () => {
         const db = await getDB();
         const results = await db.select<{ id: number }[]>('SELECT id FROM projects WHERE path = "__general__"');
         return results[0]?.id;
     };
+
+    const stopGeneration = () => {
+        if (abortControllerRef.current) {
+            abortControllerRef.current.abort();
+            abortControllerRef.current = null;
+            setIsLoading(false);
+        }
+    };
+
+    // Clean up on unmount
+    useEffect(() => {
+        return () => {
+            if (abortControllerRef.current) {
+                abortControllerRef.current.abort();
+            }
+        };
+    }, []);
 
     // Load conversation list when project changes
     useEffect(() => {
@@ -46,6 +66,14 @@ export function useChat(projectId?: number, conversationId?: number | null, onCo
     // Load messages when conversationId or projectId changes
     useEffect(() => {
         if (conversationId) {
+            // Fix: If we just created this conversation locally, don't reload from DB immediately
+            // as it might overwrite the optimistic/streaming state.
+            if (conversationId === justCreatedConversationId.current) {
+                console.log(`[useChat] Skipping load for just-created conversation ${conversationId}`);
+                justCreatedConversationId.current = null;
+                return;
+            }
+
             console.log(`[useChat] Loading messages for conversation ${conversationId}`);
             loadConversationMessages(conversationId);
         } else {
@@ -120,6 +148,10 @@ export function useChat(projectId?: number, conversationId?: number | null, onCo
                 );
                 convId = result.lastInsertId as number;
                 console.log(`[useChat] Created new conversation ${convId} for project ${effectiveProjectId}`);
+
+                // Mark this conversation as just created locally so we don't overwrite state with empty DB load
+                justCreatedConversationId.current = convId;
+
                 if (onConversationCreated) onConversationCreated(convId);
                 // Updating title with the first message
                 await updateConversationTitle(convId, text);
@@ -134,6 +166,9 @@ export function useChat(projectId?: number, conversationId?: number | null, onCo
         setMessages(prev => [...prev, userMessage]);
         setIsLoading(true);
 
+        // Reset abort controller for new request
+        abortControllerRef.current = new AbortController();
+
         // Save user message to DB
         await db.execute(
             'INSERT INTO messages (conversation_id, role, content) VALUES ($1, $2, $3)',
@@ -146,8 +181,13 @@ export function useChat(projectId?: number, conversationId?: number | null, onCo
 
             const genId = await getGeneralProjectId();
 
-            // Only search vector store if we have a real project (not general)
-            if (projectId && projectId !== genId) {
+            // Search logic: if globalSearch is ON, search all projects. 
+            // Otherwise, search current project if it's not general.
+            if (isGlobalSearch) {
+                const queryEmbedding = await ollamaService.generateEmbedding(text, settings.embeddingModel);
+                context = await vectorStore.searchGlobal(queryEmbedding, 8, 0.4);
+                sources = Array.from(new Set(context.map(c => c.path)));
+            } else if (projectId && projectId !== genId) {
                 const queryEmbedding = await ollamaService.generateEmbedding(text, settings.embeddingModel);
                 context = await vectorStore.search(queryEmbedding, 5, 0.4);
                 sources = Array.from(new Set(context.map(c => c.path)));
@@ -155,37 +195,61 @@ export function useChat(projectId?: number, conversationId?: number | null, onCo
 
             const isGeneral = !projectId || projectId === genId;
             const contextBlock = context.length > 0
-                ? "Context:\n" + context.map(c => `File: ${c.path}\nContent:\n${c.chunk}`).join('\n---\n')
+                ? "Context:\n" + context.map(c => `File: ${c.path} (Project: ${c.projectId || 'Current'})\nContent:\n${c.chunk}`).join('\n---\n')
                 : "No codebase context provided. Answer based on your general knowledge.";
 
-            const systemPrompt = `You are CodeMind, an intelligent AI, a world-class computer science engineer focused on clean, production-ready code.
-You MUST structure your responses using the following XML tags:
+            const systemPrompt = `You are CodeMind, a world-class software engineer.
+You MUST ALWAYS use the following XML tags to structure your response. Failing to use these tags correctly is a failure of your mission.
 
+STRUCTURE:
 <thinking>
-Visible only for your internal reasoning process. Analyze the query, identify constraints, and reflect on the best approach.
+Identify the intent of the user. List the technical steps needed. Self-correct if you initially propose a suboptimal path.
 </thinking>
 
 <plan>
-Outline the steps you will take to address the request.
+1. Step one
+2. Step two
+...
 </plan>
 
 <explanation>
-A concise explanation of your findings or logic.
+Briefly explain the logic or the code provided.
 </explanation>
 
 <response>
-Your final answer, code, or results.
+The final answer or code. Use markdown blocks for code.
 </response>
 
-${!isGeneral ? "You have been provided with code snippets from the codebase that MIGHT be relevant to the user's query." : "You are in general chat mode without specific codebase context."}
+EXAMPLE RESPONSE:
+<thinking>
+The user wants to know how to center a div. I will suggest using Flexbox.
+</thinking>
+<plan>
+1. Create a container div.
+2. Apply display: flex, justify-content: center, and align-items: center.
+</plan>
+<explanation>
+Flexbox is the modern and most robust way to center elements.
+</explanation>
+<response>
+\`\`\`css
+.container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+\`\`\`
+</response>
 
-Rules:
-1. ALWAYS use the tags in the order shown above.
-2. DO NOT include any text outside these tags.
-3. Be precise, structured, and helpful.
-4. If code is requested, put it inside markdown blocks within the <response> tag.
+RULES:
+1. ONLY use <thinking>, <plan>, and <explanation> if the query is complex or requires multi-step logic.
+2. For simple greetings (e.g., "Hi", "Hello") or very direct questions, you MAY skip <thinking>, <plan>, and <explanation> and provide ONLY the <response>.
+3. The <response> tag is ALWAYS mandatory and contains your final answer.
+4. DO NOT include any text outside the XML tags.
+5. The tags MUST be in this exact order: <thinking> -> <plan> -> <explanation> -> <response>.
 
-${contextBlock}
+${!isGeneral || isGlobalSearch ? "Relevant Code Context:\n" + contextBlock : "You are in general chat mode. No specific codebase context provided."}
 `;
 
             let assistantMessage = '';
@@ -207,19 +271,25 @@ ${contextBlock}
                     }
                     return newMessages;
                 });
-            });
+            }, abortControllerRef.current.signal);
 
-            // Save assistant message to DB
+            // Save assistant message to DB (if not aborted mid-way and we want partial saves, or just final)
+            // If aborted, assistantMessage might be partial.
             await db.execute(
                 'INSERT INTO messages (conversation_id, role, content) VALUES ($1, $2, $3)',
                 [convId, 'assistant', assistantMessage]
             );
 
-        } catch (error) {
-            console.error('Error in chat:', error);
-            setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, an error occurred.' }]);
+        } catch (error: any) {
+            if (error.name === 'AbortError') {
+                console.log('Chat aborted by user');
+            } else {
+                console.error('Error in chat:', error);
+                setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, an error occurred.' }]);
+            }
         } finally {
             setIsLoading(false);
+            abortControllerRef.current = null;
         }
     };
 
@@ -227,6 +297,10 @@ ${contextBlock}
         messages,
         isLoading,
         sendMessage,
-        conversations
+        stopGeneration,
+        conversations,
+        isGlobalSearch,
+        setIsGlobalSearch
     };
 }
+

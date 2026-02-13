@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Send } from 'lucide-react';
+import { Send, Square } from 'lucide-react';
 import { Message } from '../hooks/useChat';
 import { MessageBubble } from './MessageBubble';
 import { GreetingHeader } from './GreetingHeader';
@@ -9,9 +9,10 @@ interface ChatInterfaceProps {
     messages: Message[];
     isLoading: boolean;
     sendMessage: (text: string) => Promise<void>;
+    onStop?: () => void;
 }
 
-export const ChatInterface: React.FC<ChatInterfaceProps> = ({ messages, isLoading, sendMessage }) => {
+export const ChatInterface: React.FC<ChatInterfaceProps> = ({ messages, isLoading, sendMessage, onStop }) => {
     const [input, setInput] = useState('');
     const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -42,7 +43,11 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ messages, isLoadin
                 {!isEmpty && (
                     <>
                         {messages.map((msg, idx) => (
-                            <MessageBubble key={idx} message={msg} />
+                            <MessageBubble
+                                key={idx}
+                                message={msg}
+                                isLast={idx === messages.length - 1}
+                            />
                         ))}
                         <div ref={bottomRef} />
                     </>
@@ -52,7 +57,7 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ messages, isLoadin
             {/* Input Area */}
             <div className={clsx(
                 "w-full transition-all duration-500 ease-in-out",
-                isEmpty ? "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-w-2xl px-4" : "fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-background via-background to-transparent md:pl-[280px]"
+                isEmpty ? "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 max-w-2xl px-4" : "absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-background via-background to-transparent"
             )}>
                 <div className={clsx(
                     "mx-auto transition-all duration-500",
@@ -78,16 +83,28 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({ messages, isLoadin
                                     rows={1}
                                 />
                                 <div className="flex items-center justify-between px-2 pb-2">
-                                    {/* <button type="button" className="p-2 text-muted-foreground hover:text-foreground rounded-lg transition-colors">
-                                        <Paperclip size={18} />
-                                    </button> */}
-                                    <button
-                                        type="submit"
-                                        disabled={!input.trim() || isLoading}
-                                        className="p-1.5 bg-[var(--foreground)] text-[var(--background)] rounded-lg disabled:opacity-50 transition-colors hover:opacity-90"
-                                    >
-                                        <Send size={16} />
-                                    </button>
+                                    <div className="flex items-center gap-2">
+                                        {/* Optional buttons */}
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        {isLoading && onStop && (
+                                            <button
+                                                type="button"
+                                                onClick={onStop}
+                                                className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-colors border border-red-500/20 group"
+                                            >
+                                                <Square size={12} className="fill-current animate-pulse group-hover:animate-none" />
+                                                <span className="text-[10px] font-bold uppercase tracking-wider">Stop</span>
+                                            </button>
+                                        )}
+                                        <button
+                                            type="submit"
+                                            disabled={!input.trim() || isLoading}
+                                            className="p-1.5 bg-[var(--foreground)] text-[var(--background)] rounded-lg disabled:opacity-50 transition-colors hover:opacity-90"
+                                        >
+                                            <Send size={16} />
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </form>

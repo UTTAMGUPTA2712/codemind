@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from 'react';
 import { clsx } from 'clsx';
+import { Globe } from 'lucide-react';
 import { useFileScanner } from '../features/code-base/hooks/useFileScanner';
 import { useIndexer } from '../features/indexing/hooks/useIndexer';
 import { ChatInterface } from '../features/chat/components/ChatInterface';
@@ -25,7 +26,10 @@ export default function Home() {
         messages,
         isLoading,
         sendMessage,
-        conversations
+        stopGeneration,
+        conversations,
+        isGlobalSearch,
+        setIsGlobalSearch
     } = useChat(currentProject?.id, activeConversationId, (id) => {
         setActiveConversationId(id);
     });
@@ -102,21 +106,39 @@ export default function Home() {
 
             {/* Main Content */}
             <section className="flex-1 flex flex-col h-full relative bg-[var(--background)]">
-                <div className="absolute top-4 left-4 z-10">
-                    <div className="flex items-center gap-2 px-3 py-1.5 bg-[var(--sidebar-accent)]/50 backdrop-blur-sm rounded-full border border-[var(--sidebar-border)] shadow-sm">
-                        <div className={clsx(
-                            "w-2 h-2 rounded-full animate-pulse",
-                            currentProject ? "bg-green-500" : "bg-blue-500"
-                        )} />
-                        <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
-                            {currentProject ? `Context: ${currentProject.name}` : "Context: Global Knowledge"}
-                        </span>
+                <div className="absolute top-4 left-4 right-4 z-10 flex items-center justify-between pointer-events-none">
+                    <div className="flex items-center gap-3 px-3 py-1.5 bg-[var(--sidebar-accent)]/50 backdrop-blur-sm rounded-full border border-[var(--sidebar-border)] shadow-sm pointer-events-auto">
+                        <div className="flex items-center gap-2">
+                            <div className={clsx(
+                                "w-2 h-2 rounded-full animate-pulse",
+                                currentProject ? "bg-green-500" : "bg-blue-500"
+                            )} />
+                            <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
+                                {currentProject ? `Context: ${currentProject.name}` : "Context: Global Knowledge"}
+                            </span>
+                        </div>
+
+                        <div className="h-3 w-[1px] bg-[var(--sidebar-border)]" />
+
+                        <button
+                            onClick={() => setIsGlobalSearch(!isGlobalSearch)}
+                            className={clsx(
+                                "flex items-center gap-1.5 px-2 py-0.5 rounded-md transition-all text-[10px] font-bold uppercase",
+                                isGlobalSearch
+                                    ? "bg-blue-600/20 text-blue-400 border border-blue-500/30 shadow-[0_0_10px_rgba(37,99,235,0.1)]"
+                                    : "text-muted-foreground hover:bg-white/5"
+                            )}
+                        >
+                            <Globe size={10} />
+                            <span>Global Search</span>
+                        </button>
                     </div>
                 </div>
                 <ChatInterface
                     messages={messages}
                     isLoading={isLoading}
                     sendMessage={sendMessage}
+                    onStop={stopGeneration}
                 />
             </section>
         </main>

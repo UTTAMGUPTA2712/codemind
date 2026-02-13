@@ -95,6 +95,36 @@ export class VectorStore {
         }
         return false;
     }
+    async searchGlobal(queryEmbedding: number[], topK: number = 5, minScore: number = 0.5): Promise<(VectorRecord & { projectId: number })[]> {
+        try {
+            const db = await getDB();
+            const results = await db.select<{ project_id: number, file_path: string, content: string, embedding: string }[]>(
+                'SELECT project_id, file_path, content, embedding FROM embeddings'
+            );
+
+            if (results.length === 0) return [];
+
+            const allRecords = results.map(r => ({
+                projectId: r.project_id,
+                path: r.file_path,
+                chunk: r.content,
+                embedding: JSON.parse(r.embedding)
+            }));
+
+            const similarities = allRecords.map(record => ({
+                ...record,
+                score: this.cosineSimilarity(queryEmbedding, record.embedding),
+            }));
+
+            return similarities
+                .filter(record => record.score >= minScore)
+                .sort((a, b) => b.score - a.score)
+                .slice(0, topK);
+        } catch (error) {
+            console.error('Failed to search global index:', error);
+            return [];
+        }
+    }
 }
 
 export const vectorStore = new VectorStore();

@@ -29,7 +29,7 @@ export class OllamaService {
         }
     }
 
-    async chat(messages: { role: string; content: string }[], model: string, onChunk?: (chunk: string) => void): Promise<void> {
+    async chat(messages: { role: string; content: string }[], model: string, onChunk?: (chunk: string) => void, signal?: AbortSignal): Promise<void> {
         try {
             const response = await ollama.chat({
                 model,
@@ -37,12 +37,21 @@ export class OllamaService {
                 stream: true,
             });
 
+            // Signal check if possible or manually break the loop
             for await (const part of response) {
+                if (signal?.aborted) {
+                    console.log('Chat generation aborted');
+                    break;
+                }
                 if (onChunk) {
                     onChunk(part.message.content);
                 }
             }
-        } catch (error) {
+        } catch (error: any) {
+            if (error.name === 'AbortError' || signal?.aborted) {
+                console.log('Chat generation aborted (caught error)');
+                return;
+            }
             console.error('Error in chat:', error);
             throw error;
         }
