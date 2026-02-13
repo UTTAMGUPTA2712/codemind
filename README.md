@@ -52,3 +52,22 @@ npm run tauri build
 2.  **Tree-Sitter Chunking**: Use AST-based chunking instead of simple text splitting for better context preservation.
 3.  **Multi-Repo Support**: distinct tabs or workspaces for different projects.
 4.  **Auto-Update**: ongoing background re-indexing when files change.
+
+## Downloads
+
+You can download the latest version of CodeMind for Linux, macOS, and Windows from our website or the [GitHub Releases](https://github.com/uttamgupta2712/codemind/releases) page.
+
+## Contributing
+
+We welcome contributions from the community!
+
+1.  **Fork** the repository.
+2.  Create a new branch for your feature or bug fix.
+3.  Make your changes and commit them.
+4.  Push to your fork and submit a **Pull Request**.
+
+Please ensure your code follows the existing style and passes all tests.
+
+## License
+
+This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
